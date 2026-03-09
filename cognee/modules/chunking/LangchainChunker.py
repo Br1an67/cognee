@@ -25,7 +25,8 @@ class LangchainChunker(Chunker):
         chunk_size: int = 1024,
         chunk_overlap=10,
     ):
-        super().__init__(document, get_text, max_chunk_tokens, chunk_size)
+        super().__init__(document, get_text, max_chunk_tokens)
+        self.max_chunk_tokens = max_chunk_tokens
 
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
