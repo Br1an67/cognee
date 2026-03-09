@@ -9,6 +9,7 @@ from fastapi import APIRouter, WebSocket, Depends, WebSocketDisconnect
 from starlette.status import WS_1000_NORMAL_CLOSURE, WS_1008_POLICY_VIOLATION
 
 from cognee.api.DTO import InDTO
+from cognee.api.v1.responses.models import ErrorResponse
 from cognee.modules.pipelines.methods import get_pipeline_run
 from cognee.modules.users.models import User
 from cognee.modules.users.methods import get_authenticated_user
@@ -91,7 +92,8 @@ def get_cognify_router() -> APIRouter:
 
         ## Error Codes
         - **400 Bad Request**: When neither datasets nor dataset_ids are provided, or when specified datasets don't exist
-        - **409 Conflict**: When processing fails due to system errors, missing LLM API keys, database connection failures, or corrupted content
+        - **422 Unprocessable Entity**: Pipeline run error during processing
+        - **500 Internal Server Error**: Unexpected error during processing (e.g., missing LLM API keys, database connection failures)
 
         ## Example Request
         ```json
@@ -168,10 +170,18 @@ def get_cognify_router() -> APIRouter:
 
             # If any cognify run errored return JSONResponse with proper error status code
             if any(isinstance(v, PipelineRunErrored) for v in cognify_run.values()):
-                return JSONResponse(status_code=420, content=jsonable_encoder(cognify_run))
+                return JSONResponse(
+                    status_code=422,
+                    content=ErrorResponse(
+                        error="Pipeline run error", detail=jsonable_encoder(cognify_run)
+                    ).model_dump(),
+                )
             return cognify_run
         except Exception as error:
-            return JSONResponse(status_code=409, content={"error": str(error)})
+            return JSONResponse(
+                status_code=500,
+                content=ErrorResponse(error="Internal server error", detail=str(error)).model_dump(),
+            )
 
     @router.websocket("/subscribe/{pipeline_run_id}")
     async def subscribe_to_cognify_info(websocket: WebSocket, pipeline_run_id: str):

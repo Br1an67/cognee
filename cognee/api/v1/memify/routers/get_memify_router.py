@@ -7,6 +7,7 @@ from pydantic import Field
 from typing import List, Optional, Union, Literal
 
 from cognee.api.DTO import InDTO
+from cognee.api.v1.responses.models import ErrorResponse
 from cognee.modules.users.models import User
 from cognee.modules.users.methods import get_authenticated_user
 from cognee.shared.utils import send_telemetry
@@ -65,8 +66,9 @@ def get_memify_router() -> APIRouter:
 
         ## Error Codes
         - **400 Bad Request**: Neither datasetId nor datasetName provided
-        - **409 Conflict**: Error during memify operation
         - **403 Forbidden**: User doesn't have permission to use dataset
+        - **422 Unprocessable Entity**: Pipeline run error during memify operation
+        - **500 Internal Server Error**: Unexpected error during memify operation
 
         ## Notes
         - To memify datasets not owned by the user, use dataset_id (when ENABLE_BACKEND_ACCESS_CONTROL is set to True)
@@ -96,9 +98,17 @@ def get_memify_router() -> APIRouter:
             )
 
             if isinstance(memify_run, PipelineRunErrored):
-                return JSONResponse(status_code=420, content=memify_run)
+                return JSONResponse(
+                    status_code=422,
+                    content=ErrorResponse(
+                        error="Pipeline run error", detail=str(memify_run)
+                    ).model_dump(),
+                )
             return memify_run
         except Exception as error:
-            return JSONResponse(status_code=409, content={"error": str(error)})
+            return JSONResponse(
+                status_code=500,
+                content=ErrorResponse(error="Internal server error", detail=str(error)).model_dump(),
+            )
 
     return router

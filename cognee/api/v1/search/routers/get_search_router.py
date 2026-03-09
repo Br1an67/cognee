@@ -8,6 +8,7 @@ from fastapi.encoders import jsonable_encoder
 
 from cognee.modules.search.types import SearchType, SearchResult
 from cognee.api.DTO import InDTO, OutDTO
+from cognee.api.v1.responses.models import ErrorResponse
 from cognee.modules.users.exceptions.exceptions import PermissionDeniedError, UserNotFoundError
 from cognee.modules.users.models import User
 from cognee.modules.search.operations import get_history
@@ -73,7 +74,9 @@ def get_search_router() -> APIRouter:
 
             return history
         except Exception as error:
-            return JSONResponse(status_code=500, content={"error": str(error)})
+            return JSONResponse(
+                status_code=500, content=ErrorResponse(error="Internal server error", detail=str(error)).model_dump()
+            )
 
     @router.post("", response_model=Union[List[SearchResult], List])
     @log_usage(function_name="POST /v1/search", log_type="api_endpoint")
@@ -99,13 +102,13 @@ def get_search_router() -> APIRouter:
         Returns a list of search results containing relevant nodes from the graph.
 
         ## Error Codes
-        - **409 Conflict**: Error during search operation
-        - **403 Forbidden**: User doesn't have permission to search datasets (returns empty list)
+        - **403 Forbidden**: User doesn't have permission to search datasets
+        - **422 Unprocessable Entity**: Search prerequisites not met (e.g., database not created)
+        - **500 Internal Server Error**: Unexpected error during search operation
 
         ## Notes
         - Datasets sent by name will only map to datasets owned by the request sender
         - To search datasets not owned by the request sender, dataset UUID is needed
-        - If permission is denied, returns empty list instead of error
         """
         send_telemetry(
             "Search API Endpoint Invoked",
@@ -144,18 +147,22 @@ def get_search_router() -> APIRouter:
             return jsonable_encoder(results)
         except (DatabaseNotCreatedError, UserNotFoundError, CogneeValidationError) as e:
             # Return a clear 422 with actionable guidance instead of leaking a stacktrace
-            status_code = getattr(e, "status_code", 422)
             return JSONResponse(
-                status_code=status_code,
-                content={
-                    "error": "Search prerequisites not met",
-                    "detail": str(e),
-                    "hint": "Run `await cognee.add(...)` then `await cognee.cognify()` before searching.",
-                },
+                status_code=422,
+                content=ErrorResponse(
+                    error="Search prerequisites not met",
+                    detail=str(e),
+                ).model_dump(),
             )
-        except PermissionDeniedError:
-            return []
+        except PermissionDeniedError as e:
+            return JSONResponse(
+                status_code=403,
+                content=ErrorResponse(error="Permission denied", detail=str(e)).model_dump(),
+            )
         except Exception as error:
-            return JSONResponse(status_code=409, content={"error": str(error)})
+            return JSONResponse(
+                status_code=500,
+                content=ErrorResponse(error="Internal server error", detail=str(error)).model_dump(),
+            )
 
     return router

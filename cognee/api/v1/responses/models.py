@@ -9,6 +9,13 @@ from enum import Enum
 from cognee.api.DTO import InDTO, OutDTO
 
 
+class ErrorResponse(BaseModel):
+    """Standard error response model for API endpoints."""
+
+    error: str
+    detail: Optional[str] = None
+
+
 class CogneeModel(str, Enum):
     """Enum for supported model types"""
 

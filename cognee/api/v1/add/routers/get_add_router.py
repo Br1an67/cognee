@@ -9,6 +9,7 @@ from cognee.modules.users.models import User
 from cognee.modules.users.methods import get_authenticated_user
 from cognee.shared.utils import send_telemetry
 from cognee.modules.pipelines.models import PipelineRunErrored
+from cognee.api.v1.responses.models import ErrorResponse
 from cognee.shared.logging_utils import get_logger
 from cognee.shared.usage_logger import log_usage
 from cognee import __version__ as cognee_version
@@ -56,8 +57,9 @@ def get_add_router() -> APIRouter:
 
         ## Error Codes
         - **400 Bad Request**: Neither datasetId nor datasetName provided
-        - **409 Conflict**: Error during add operation
         - **403 Forbidden**: User doesn't have permission to add to dataset
+        - **422 Unprocessable Entity**: Pipeline run error during add operation
+        - **500 Internal Server Error**: Unexpected error during add operation
 
         ## Notes
         - To add data to datasets not owned by the user, use dataset_id (when ENABLE_BACKEND_ACCESS_CONTROL is set to True)
@@ -90,9 +92,17 @@ def get_add_router() -> APIRouter:
             )
 
             if isinstance(add_run, PipelineRunErrored):
-                return JSONResponse(status_code=420, content=add_run.model_dump(mode="json"))
+                return JSONResponse(
+                    status_code=422,
+                    content=ErrorResponse(
+                        error="Pipeline run error", detail=str(add_run.model_dump(mode="json"))
+                    ).model_dump(),
+                )
             return add_run.model_dump()
         except Exception as error:
-            return JSONResponse(status_code=409, content={"error": str(error)})
+            return JSONResponse(
+                status_code=500,
+                content=ErrorResponse(error="Internal server error", detail=str(error)).model_dump(),
+            )
 
     return router
